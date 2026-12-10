@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘의 환율</title>
+<meta name="description" content="원화 기준 주요 통화 환율을 매일 자동으로 갱신해 보여주는 환율 페이지. 오늘 기준율과 전일 대비 등락, 최근 한 달 추이, 원화 환산 계산기.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+KR:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 신문 경제면 환율표처럼 담백하고 정확하게, 숫자가 주인공
+   IDEA: 은행 창구 위 환율 전광판 — 오늘 숫자 하나를 크게, 아래는 고시표
+   PICTURE: 민트 필드의 큰 기준율 + 흰 바탕의 한 달 추이선
+   COLOUR and TYPE: 흑백 + 민트 #b8f5d0 한 면, 상승 빨강/하락 파랑(국내 관례); 숫자 Space Grotesk, 본문 Inter·Noto Sans KR
+   LAYOUT: 첫 화면 좌 민트(숫자·계산기) / 우 흰색(차트), 아래 전 통화 표, 700px 이하 세로로 쌓기 */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#0b0b0b,#f1f1f1);--mute:light-dark(#585858,#a5a5a5);
+--line:light-dark(#e7e7e7,#262626);--field:light-dark(#b8f5d0,#121212);--fink:light-dark(#0b0b0b,#b8f5d0);
+--inp:light-dark(rgba(255,255,255,.62),#1d1d1d);--sel:light-dark(#ecfcf2,#15201a);
+--up:light-dark(#c4161c,#ff7d7d);--dn:light-dark(#1747c4,#84aaff);
+--chart:light-dark(#0b0b0b,#b8f5d0);--area:light-dark(rgba(184,245,208,.7),rgba(184,245,208,.13))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.num,.code{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums}
+.top{display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:space-between;align-items:baseline;padding:14px max(5vw,16px);border-bottom:1px solid var(--line)}
+.brand{font-weight:700}
+.asof,.note{color:var(--mute);font-size:14px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.field{background:var(--field);color:var(--fink);padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.field>.in{max-width:580px;margin-left:auto}
+.side{padding:clamp(24px,4vw,56px) max(5vw,16px);display:flex}
+.side>.in{max-width:580px;width:100%;display:flex;flex-direction:column}
+h1{font:700 clamp(26px,3.2vw,36px)/1.15 "Noto Sans KR",Inter,sans-serif;text-wrap:balance;margin:0 0 20px}
+h2{font:700 clamp(22px,2.4vw,28px)/1.2 "Noto Sans KR",Inter,sans-serif;margin:0}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:26px}
+.pill{font:500 14px "Space Grotesk",sans-serif;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+.pill.on{background:var(--fink);color:var(--field)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.field button:focus-visible,.field input:focus-visible{outline-color:var(--fink)}
+.cname{font-size:16px;font-weight:500}
+.big{font:700 clamp(52px,7vw,96px)/1 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin:6px 0 10px;white-space:nowrap}
+.big small{font:700 .32em "Noto Sans KR",sans-serif;margin-left:6px;letter-spacing:0}
+.chg{font:500 16px "Space Grotesk","Noto Sans KR",sans-serif;white-space:nowrap}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.msg{font-size:14px;margin-top:10px}.msg:empty{display:none}
+.conv{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:30px;padding-top:20px;border-top:1.5px solid color-mix(in srgb,currentColor 25%,transparent)}
+.conv label{width:100%;font-size:14px;font-weight:500}
+.cbox{display:flex;align-items:center;gap:8px;flex:1 1 150px;background:var(--inp);border-radius:12px;padding:0 14px}
+.cbox input{flex:1;width:100%;font:500 18px "Space Grotesk",sans-serif;background:transparent;border:0;color:inherit;min-height:48px;padding:0}
+.cbox input:focus-visible{outline:none}.cbox:focus-within{outline:3px solid var(--fink);outline-offset:2px}
+.cbox span{font:500 14px "Space Grotesk","Noto Sans KR",sans-serif;white-space:nowrap}
+.eq{font:700 18px "Space Grotesk",sans-serif}
+.chead{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.chead b{font-size:16px}
+.fig{position:relative;min-height:320px;flex:1}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:pan-y}
+.grid{stroke:var(--line);stroke-width:1}
+.tk{fill:var(--mute);font:13px "Space Grotesk",sans-serif}
+.ln{fill:none;stroke:var(--chart);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.ar{fill:var(--area)}
+.dot{fill:var(--chart);stroke:var(--bg);stroke-width:2}
+.hl{stroke:var(--mute);stroke-dasharray:3 3}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font:500 13px/1.35 "Space Grotesk","Noto Sans KR",sans-serif;padding:6px 9px;border-radius:8px;white-space:nowrap;transform:translate(-50%,calc(-100% - 12px));display:none}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.thead{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:14px;font-weight:500;color:var(--mute);text-align:left;padding:10px 8px;border-bottom:1.5px solid var(--ink)}
+td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.r{text-align:right}
+tr.on td{background:var(--sel)}
+.pick{display:flex;align-items:center;gap:8px;min-height:44px;width:100%;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.pick b{font:700 16px "Space Grotesk",sans-serif;width:3em}
+.pick span{color:var(--mute);font-size:14px}
+.sp{width:96px}.sp svg{display:block;width:96px;height:26px}
+.sp polyline{fill:none;stroke-width:1.6;stroke:currentColor}
+footer{border-top:1px solid var(--line)}
+footer p{margin:0 0 6px;max-width:70ch}
+footer a{color:inherit}
+@media(max-width:700px){.hero{grid-template-columns:minmax(0,1fr)}.field>.in{margin:0}.fig{min-height:260px}}
+@media(max-width:460px){.sp{display:none}.pick span{display:none}table{font-size:14px}}
+</style>
+</head>
+<body>
+<header class="top"><span class="brand">오늘의 환율</span><span class="asof" id="asof">원화 기준 · 매일 자동 업데이트</span></header>
+
+<section class="hero">
+  <div class="field"><div class="in">
+    <h1 id="h1">오늘의 환율</h1>
+    <div class="pills" id="pills" role="group" aria-label="통화 선택"></div>
+    <div class="cname" id="cname">1 USD · 미국 달러</div>
+    <div class="big num" id="bigwrap"><span id="big">—</span><small>원</small></div>
+    <div class="chg" id="chg">&nbsp;</div>
+    <div class="msg" id="msg">환율을 불러오는 중…</div>
+    <form class="conv" id="conv" autocomplete="off">
+      <label for="amt">환산 계산기</label>
+      <div class="cbox"><input id="amt" inputmode="decimal" aria-label="외화 금액"><span id="ccode">USD</span></div>
+      <span class="eq">=</span>
+      <div class="cbox"><input id="won" inputmode="decimal" aria-label="원화 금액"><span>원</span></div>
+    </form>
+  </div></div>
+  <div class="side"><div class="in">
+    <div class="chead"><b id="ctitle">최근 한 달 추이</b><span class="note" id="crange"></span></div>
+    <div class="fig" id="fig"><svg id="chart" role="img" aria-label="최근 한 달 환율 추이"></svg><div class="tip" id="tip"></div></div>
+  </div></div>
+</section>
+
+<section class="band"><div class="wrap">
+  <div class="thead"><h2>주요 통화 기준율</h2><span class="note">1단위당 원화 · 엔화는 100엔당 · 행을 누르면 위 그래프가 바뀝니다</span></div>
+  <div class="scroll"><table>
+    <thead><tr><th>통화</th><th class="r">기준율(원)</th><th class="r">전일 대비</th><th class="r">등락률</th><th class="sp">한 달 추이</th></tr></thead>
+    <tbody id="tb"><tr><td colspan="5" class="note">불러오는 중…</td></tr></tbody>
+  </table></div>
+</div></section>
+
+<footer class="band"><div class="wrap note">
+  <p>출처: 유럽중앙은행(ECB)이 영업일마다 고시하는 기준환율을 <a href="https://frankfurter.dev">Frankfurter API</a>로 받아 원화로 환산했습니다. 매일 아침 자동으로 최신 고시분이 반영되며, 주말·휴일에는 직전 영업일 값이 유지됩니다.</p>
+  <p>국내 은행의 매매기준율과는 조금 다를 수 있습니다. 실제 환전·송금 전에는 거래 은행의 고시 환율을 확인하세요.</p>
+</div></footer>
+
+<!-- 환율 데이터: GitHub Actions(update-rates.ps1)가 매일 이 줄을 자동으로 바꿉니다. 직접 고치지 마세요. -->
+<script type="application/json" id="fx-data">{"days":[{"date":"2026-10-21","krw":{"USD":1325.5741,"EUR":1489.15,"JPY":8.3962,"CNY":198.556,"GBP":1776.4987,"HKD":168.9241,"AUD":932.4087,"CAD":943.7544,"CHF":1608.8483,"SGD":1037.8798,"THB":39.4811}},{"date":"2026-10-22","krw":{"USD":1324.6319,"EUR":1484.25,"JPY":8.4347,"CNY":198.4663,"GBP":1771.8157,"HKD":168.9624,"AUD":928.8173,"CAD":943.8792,"CHF":1611.3886,"SGD":1036.8495,"THB":39.2544}},{"date":"2026-10-23","krw":{"USD":1324.4528,"EUR":1482.46,"JPY":8.4466,"CNY":198.5615,"GBP":1770.5666,"HKD":168.8586,"AUD":930.0834,"CAD":946.3517,"CHF":1606.6544,"SGD":1035.9609,"THB":39.2486}},{"date":"2026-10-26","krw":{"USD":1325.2771,"EUR":1482.72,"JPY":8.4174,"CNY":198.748,"GBP":1768.9334,"HKD":168.9363,"AUD":930.9474,"CAD":944.7085,"CHF":1604.1545,"SGD":1034.9131,"THB":39.2036}},{"date":"2026-10-27","krw":{"USD":1327.7489,"EUR":1480.44,"JPY":8.413,"CNY":199.1364,"GBP":1769.6335,"HKD":169.2589,"AUD":933.6781,"CAD":946.815,"CHF":1602.3812,"SGD":1036.3598,"THB":39.3169}},{"date":"2026-10-28","krw":{"USD":1340.4743,"EUR":1492.35,"JPY":8.486,"CNY":201.0793,"GBP":1781.1661,"HKD":170.8687,"AUD":942.7353,"CAD":954.31,"CHF":1613.8748,"SGD":1045.5023,"THB":39.688}},{"date":"2026-10-29","krw":{"USD":1337.2866,"EUR":1488.4,"JPY":8.4607,"CNY":200.7445,"GBP":1780.8514,"HKD":170.434,"AUD":939.5278,"CAD":955.5113,"CHF":1613.9666,"SGD":1043.3929,"THB":39.6178}},{"date":"2026-10-30","krw":{"USD":1335.2667,"EUR":1491.76,"JPY":8.4913,"CNY":200.705,"GBP":1789.1101,"HKD":170.1912,"AUD":937.9779,"CAD":955.8888,"CHF":1622.5364,"SGD":1044.5036,"THB":39.5871}},{"date":"2026-11-02","krw":{"USD":1342.903,"EUR":1506.2,"JPY":8.5048,"CNY":201.9928,"GBP":1802.1058,"HKD":171.1552,"AUD":941.1397,"CAD":961.0158,"CHF":1638.4205,"SGD":1050.0558,"THB":39.7782}},{"date":"2026-11-03","krw":{"USD":1344.5925,"EUR":1503.12,"JPY":8.4946,"CNY":201.5176,"GBP":1803.2102,"HKD":171.3738,"AUD":939.0392,"CAD":962.12,"CHF":1639.8865,"SGD":1049.5182,"THB":39.8336}},{"date":"2026-11-04","krw":{"USD":1338.5817,"EUR":1508.18,"JPY":8.4587,"CNY":200.6172,"GBP":1807.0693,"HKD":170.6105,"AUD":939.0324,"CAD":960.563,"CHF":1641.4671,"SGD":1047.4927,"THB":39.7916}},{"date":"2026-11-05","krw":{"USD":1344.69,"EUR":1509.28,"JPY":8.4863,"CNY":201.6514,"GBP":1809.8402,"HKD":171.402,"AUD":941.3584,"CAD":962.8581,"CHF":1644.0959,"SGD":1052.7902,"THB":40.2121}},{"date":"2026-11-06","krw":{"USD":1358.7282,"EUR":1517.02,"JPY":8.5819,"CNY":203.6679,"GBP":1818.6417,"HKD":173.3638,"AUD":933.5508,"CAD":965.9472,"CHF":1659.2147,"SGD":1060.1859,"THB":40.4981}},{"date":"2026-11-09","krw":{"USD":1346.7882,"EUR":1507.46,"JPY":8.5268,"CNY":201.8316,"GBP":1806.856,"HKD":171.7473,"AUD":928.4676,"CAD":954.9952,"CHF":1644.9804,"SGD":1052.1078,"THB":40.215}},{"date":"2026-11-10","krw":{"USD":1339.0048,"EUR":1501.56,"JPY":8.4652,"CNY":200.7406,"GBP":1797.3068,"HKD":170.6842,"AUD":924.3782,"CAD":947.2369,"CHF":1631.5984,"SGD":1047.4782,"THB":40.0181}},{"date":"2026-11-11","krw":{"USD":1336.9012,"EUR":1487.57,"JPY":8.3958,"CNY":200.4136,"GBP":1779.0069,"HKD":170.4014,"AUD":917.0078,"CAD":939.1818,"CHF":1610.9703,"SGD":1042.3726,"THB":39.6823}},{"date":"2026-11-12","krw":{"USD":1334.1034,"EUR":1478.32,"JPY":8.354,"CNY":200.0677,"GBP":1768.4311,"HKD":170.0626,"AUD":909.9594,"CAD":936.2974,"CHF":1601.2998,"SGD":1037.4904,"THB":39.4534}},{"date":"2026-11-13","krw":{"USD":1337.1336,"EUR":1477.8,"JPY":8.3572,"CNY":200.4123,"GBP":1768.5707,"HKD":170.4223,"AUD":907.2937,"CAD":937.8094,"CHF":1594.8629,"SGD":1038.0725,"THB":39.4259}},{"date":"2026-11-16","krw":{"USD":1334.8738,"EUR":1470.23,"JPY":8.364,"CNY":200.2356,"GBP":1761.8095,"HKD":170.1123,"AUD":901.9263,"CAD":934.4286,"CHF":1590.4695,"SGD":1035.7379,"THB":39.3889}},{"date":"2026-11-17","krw":{"USD":1336.2089,"EUR":1468.36,"JPY":8.3882,"CNY":200.4478,"GBP":1762.6313,"HKD":170.3019,"AUD":899.951,"CAD":935.0229,"CHF":1590.339,"SGD":1036.7577,"THB":39.4858}},{"date":"2026-11-18","krw":{"USD":1332.3304,"EUR":1461.3,"JPY":8.3574,"CNY":199.8332,"GBP":1754.4723,"HKD":169.7942,"AUD":896.8332,"CAD":931.3576,"CHF":1580.9802,"SGD":1033.1589,"THB":39.2148}},{"date":"2026-11-19","krw":{"USD":1328.448,"EUR":1460.23,"JPY":8.3043,"CNY":199.2672,"GBP":1747.0837,"HKD":169.3236,"AUD":891.5802,"CAD":928.9586,"CHF":1576.5817,"SGD":1030.072,"THB":39.1819}},{"date":"2026-11-20","krw":{"USD":1339.4359,"EUR":1472.04,"JPY":8.443,"CNY":200.5832,"GBP":1757.9746,"HKD":170.8694,"AUD":892.8489,"CAD":936.2335,"CHF":1596.0533,"SGD":1039.5763,"THB":39.5051}},{"date":"2026-11-23","krw":{"USD":1348.8527,"EUR":1475.51,"JPY":8.4795,"CNY":202.388,"GBP":1763.4243,"HKD":172.027,"AUD":892.5175,"CAD":939.1573,"CHF":1606.2595,"SGD":1044.6828,"THB":39.6195}},{"date":"2026-11-24","krw":{"USD":1344.5134,"EUR":1473.99,"JPY":8.4523,"CNY":201.7423,"GBP":1761.0394,"HKD":171.454,"AUD":892.9484,"CAD":938.4287,"CHF":1605.129,"SGD":1042.352,"THB":39.6266}},{"date":"2026-11-25","krw":{"USD":1345.3955,"EUR":1471.19,"JPY":8.4444,"CNY":201.5356,"GBP":1757.0644,"HKD":171.6494,"AUD":883.9161,"CAD":943.6149,"CHF":1619.3616,"SGD":1041.2556,"THB":39.4199}},{"date":"2026-11-26","krw":{"USD":1344.6469,"EUR":1475.75,"JPY":8.443,"CNY":201.892,"GBP":1761.9844,"HKD":171.5689,"AUD":892.231,"CAD":944.9638,"CHF":1612.3129,"SGD":1041.9756,"THB":39.4733}},{"date":"2026-11-27","krw":{"USD":1334.9001,"EUR":1462.65,"JPY":8.3671,"CNY":200.6048,"GBP":1751.5927,"HKD":170.5237,"AUD":890.1771,"CAD":937.1156,"CHF":1597.3026,"SGD":1034.9915,"THB":39.3429}},{"date":"2026-11-30","krw":{"USD":1330.8886,"EUR":1449.87,"JPY":8.3369,"CNY":200.0593,"GBP":1736.5792,"HKD":169.9212,"AUD":879.8289,"CAD":932.1525,"CHF":1584.038,"SGD":1030.3958,"THB":39.2653}},{"date":"2026-12-01","krw":{"USD":1327.4503,"EUR":1447.85,"JPY":8.3033,"CNY":199.1787,"GBP":1733.0596,"HKD":169.3669,"AUD":882.6739,"CAD":931.0932,"CHF":1574.9483,"SGD":1027.9375,"THB":39.2329}},{"date":"2026-12-02","krw":{"USD":1327.3858,"EUR":1441.01,"JPY":8.2264,"CNY":199.2933,"GBP":1728.1406,"HKD":169.3871,"AUD":879.4154,"CAD":931.0655,"CHF":1562.4092,"SGD":1025.265,"THB":38.9778}},{"date":"2026-12-03","krw":{"USD":1321.5018,"EUR":1430.79,"JPY":8.2414,"CNY":198.4617,"GBP":1715.5755,"HKD":168.7113,"AUD":874.4057,"CAD":926.7375,"CHF":1557.4072,"SGD":1021.4821,"THB":39.0798}},{"date":"2026-12-04","krw":{"USD":1319.85,"EUR":1425.57,"JPY":8.1953,"CNY":197.8612,"GBP":1709.0501,"HKD":168.4812,"AUD":866.9241,"CAD":924.974,"CHF":1545.6684,"SGD":1018.1188,"THB":38.7562}},{"date":"2026-12-07","krw":{"USD":1312.324,"EUR":1425.84,"JPY":8.1799,"CNY":196.8767,"GBP":1704.1233,"HKD":167.5173,"AUD":865.0892,"CAD":923.053,"CHF":1539.9503,"SGD":1014.7605,"THB":38.7636}},{"date":"2026-12-08","krw":{"USD":1318.9563,"EUR":1430.54,"JPY":8.2097,"CNY":197.6403,"GBP":1713.4268,"HKD":168.4197,"AUD":867.6249,"CAD":924.7786,"CHF":1541.8625,"SGD":1019.7747,"THB":38.9528}},{"date":"2026-12-09","krw":{"USD":1319.4118,"EUR":1435.52,"JPY":8.1852,"CNY":197.6837,"GBP":1721.4534,"HKD":168.5595,"AUD":869.6432,"CAD":926.68,"CHF":1543.0721,"SGD":1020.7053,"THB":38.9441}}]}</script>
+<script>
+{
+const CUR=[['USD','미국 달러',1],['EUR','유로',1],['JPY','일본 엔',100],['CNY','중국 위안',1],['GBP','영국 파운드',1],['HKD','홍콩 달러',1],['AUD','호주 달러',1],['CAD','캐나다 달러',1],['CHF','스위스 프랑',1],['SGD','싱가포르 달러',1],['THB','태국 바트',1]];
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const meta=c=>CUR.find(x=>x[0]===c);
+let rows=[],sel=store.get('fx.sel'),last='amt',cs=null;
+if(!meta(sel))sel='USD';
+$('amt').value=store.get('fx.amt')||'100';
+
+const val=(r,c)=>r.krw[c]*meta(c)[2];
+const fmt=(n,d=2)=>n.toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pdate=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fdate=s=>{const d=pdate(s);return `${d.getMonth()+1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]})`};
+const sdate=s=>{const d=pdate(s);return `${d.getMonth()+1}.${d.getDate()}`};
+const cls=x=>x>0?'up':x<0?'dn':'';
+const arw=x=>x>0?'▲':x<0?'▼':'–';
+const pct=p=>(p>0?'+':'')+p.toFixed(2)+'%';
+const parse=s=>parseFloat(String(s).replace(/[,\s]/g,''));
+const ok=r=>r&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.krw&&CUR.every(([c])=>Number.isFinite(r.krw[c])&&r.krw[c]>0);
+const say=t=>{$('msg').textContent=t};
+
+function spark(ys){
+  const lo=Math.min(...ys),hi=Math.max(...ys),n=ys.length;
+  const p=ys.map((v,i)=>`${(n<2?0:i*96/(n-1)).toFixed(1)},${(23-(hi===lo?.5:(v-lo)/(hi-lo))*20).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 96 26" aria-hidden="true"><polyline points="${p}"/></svg>`;
+}
+
+function conv(){
+  if(!rows.length)return;
+  const r=rows[rows.length-1].krw[sel];
+  if(last==='amt'){const a=parse($('amt').value);$('won').value=Number.isFinite(a)?fmt(a*r,a*r>=100?0:2):''}
+  else{const w=parse($('won').value);$('amt').value=Number.isFinite(w)?fmt(w/r,2):''}
+}
+
+function render(){
+  if(!rows.length)return;
+  const L=rows[rows.length-1],P=rows[rows.length-2]||L,F=rows[0],[c,name,u]=meta(sel);
+  const v=val(L,sel),dd=v-val(P,sel),dp=dd/val(P,sel)*100,md=v-val(F,sel),mp=md/val(F,sel)*100;
+  $('asof').textContent=`${fdate(L.date)} 고시 기준 · 매일 자동 업데이트`;
+  $('h1').textContent=`${name} 환율, 한 달 새 ${Math.abs(mp).toFixed(1)}% ${md>0?'올랐어요':md<0?'내렸어요':'그대로예요'}`;
+  $('pills').innerHTML=CUR.map(([k])=>`<button type="button" class="pill${k===sel?' on':''}" data-c="${k}" aria-pressed="${k===sel}">${k}</button>`).join('');
+  $('cname').textContent=`${u} ${c} · ${name}`;
+  $('big').textContent=fmt(v);
+  $('chg').className='chg '+cls(dd);
+  $('chg').textContent=`${arw(dd)} ${fmt(Math.abs(dd))}원 (${pct(dp)}) 전일 대비`;
+  $('ccode').textContent=c;
+  $('ctitle').textContent=`${c} 최근 한 달 추이`;
+  $('crange').textContent=`${fdate(F.date)} → ${fdate(L.date)}`;
+  $('tb').innerHTML=CUR.map(([k,n,un])=>{
+    const a=val(L,k),b=val(P,k),d=a-b,ys=rows.map(r=>val(r,k)),t=cls(ys[ys.length-1]-ys[0]);
+    return `<tr class="${k===sel?'on':''}"><td><button type="button" class="pick" data-c="${k}"><b>${k}</b><span>${un>1?un+' ':''}${n}</span></button></td>`+
+      `<td class="r num">${fmt(a)}</td><td class="r num ${cls(d)}">${arw(d)} ${fmt(Math.abs(d))}</td><td class="r num ${cls(d)}">${pct(d/b*100)}</td><td class="sp ${t}">${spark(ys)}</td></tr>`;
+  }).join('');
+  conv();draw();
+}
+
+const svg=$('chart'),tip=$('tip'),fig=$('fig');
+function draw(){
+  if(!rows.length)return;
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const narrow=W<340,n=rows.length,ys=rows.map(r=>val(r,sel));
+  const mn=Math.min(...ys),mx=Math.max(...ys),pad=(mx-mn)*.15||mx*.005,lo=mn-pad,hi=mx+pad;
+  const m={l:4,r:narrow?4:58,t:14,b:26};
+  const x=i=>m.l+(n<2?(W-m.l-m.r)/2:i*(W-m.l-m.r)/(n-1)),y=v=>m.t+(hi-v)/(hi-lo)*(H-m.t-m.b);
+  let g='';
+  if(!narrow){
+    const raw=(hi-lo)/3,e=10**Math.floor(Math.log10(raw)),f=raw/e,st=(f<1.5?1:f<3?2:f<7?5:10)*e,dec=st>=1?0:st>=.1?1:2;
+    for(let k=Math.ceil(lo/st);k*st<=hi;k++){const v=k*st,yy=y(v).toFixed(1);g+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${yy}" y2="${yy}"/><text class="tk" x="${W-m.r+8}" y="${(+yy+4).toFixed(1)}">${fmt(v,dec)}</text>`}
+  }
+  const pts=ys.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+  g+=`<path class="ar" d="M${x(0).toFixed(1)},${H-m.b} L${pts.join(' L')} L${x(n-1).toFixed(1)},${H-m.b} Z"/><polyline class="ln" points="${pts.join(' ')}"/>`;
+  g+=`<circle class="dot" cx="${x(n-1).toFixed(1)}" cy="${y(ys[n-1]).toFixed(1)}" r="4.5"/>`;
+  g+=`<text class="tk" x="${m.l}" y="${H-6}">${sdate(rows[0].date)}</text><text class="tk" x="${W-m.r}" y="${H-6}" text-anchor="end">${sdate(rows[n-1].date)}</text>`;
+  g+=`<line class="hl" id="hl" y1="${m.t}" y2="${H-m.b}" style="display:none"/><circle class="dot" id="hd" r="4.5" style="display:none"/>`;
+  svg.innerHTML=g;
+  svg.setAttribute('aria-label',`${sel} 최근 한 달 추이: 최저 ${fmt(mn)}원, 최고 ${fmt(mx)}원`);
+  cs={m,x,y,ys,W,n};
+}
+function hover(e){
+  if(!cs)return;
+  const b=svg.getBoundingClientRect(),px=e.clientX-b.left,{m,x,y,ys,W,n}=cs;
+  const i=Math.max(0,Math.min(n-1,Math.round((px-m.l)/((W-m.l-m.r)||1)*(n-1)))),cx=x(i),cy=y(ys[i]);
+  const hl=$('hl'),hd=$('hd');if(!hl)return;
+  hl.setAttribute('x1',cx);hl.setAttribute('x2',cx);hl.style.display='';
+  hd.setAttribute('cx',cx);hd.setAttribute('cy',cy);hd.style.display='';
+  tip.textContent=`${fdate(rows[i].date)}  ${fmt(ys[i])}원`;tip.style.display='block';
+  const tw=tip.offsetWidth/2;tip.style.left=Math.max(tw,Math.min(W-tw,cx))+'px';tip.style.top=cy+'px';
+}
+function unhover(){tip.style.display='none';const hl=$('hl'),hd=$('hd');if(hl){hl.style.display='none';hd.style.display='none'}}
+svg.addEventListener('pointermove',hover);svg.addEventListener('pointerdown',hover);svg.addEventListener('pointerleave',unhover);
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;sel=b.dataset.c;store.set('fx.sel',sel);unhover();render()});
+$('amt').addEventListener('input',()=>{last='amt';store.set('fx.amt',$('amt').value);conv()});
+$('won').addEventListener('input',()=>{last='won';conv()});
+$('conv').addEventListener('submit',e=>e.preventDefault());
+
+let all=[];
+try{all=(JSON.parse($('fx-data').textContent).days||[]).filter(ok).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}catch(e){all=[]}
+if(!all.length)say('아직 환율 데이터가 없어요. 첫 자동 업데이트 뒤에 표시됩니다.');
+else{
+  const L=pdate(all[all.length-1].date),cut=new Date(L.getFullYear(),L.getMonth(),L.getDate()-30);
+  rows=all.filter(r=>pdate(r.date)>=cut);
+  say('');render();
+}
+}
+</script>
+</body>
+</html>
